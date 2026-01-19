@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mobile/PC Snake by Lord Meow (4:5)</title>
+    <style>
+        @import url('fonts.googleapis.com');
+        
+        body {
+            background-color: #0f172a;
+            color: #ecfdf5;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            font-family: 'Pixelify Sans', sans-serif;
+            overflow: hidden;
+            background-image: url('data:image/svg+xml;charset=utf-8,<svg xmlns="www.w3.org" viewBox="0 0 100 100" fill="%231a202c" opacity="0.3"><polygon points="0,0 50,50 100,0 50, -50""")/>><polygon points="0,100 50,50 100,100 50,150""")/>></svg>');
+            background-size: 20px 20px;
+        }
+
+        .game-wrapper {
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .game-container {
+            position: relative;
+            /* Dimensions are 4:5 ratio (400px wide, 500px high) */
+            width: 400px; 
+            height: 500px; 
+            border: 4px solid #4CAF50;
+            border-radius: 4px;
+            overflow: hidden;
+            box-shadow: 0 0 40px rgba(76, 175, 80, 0.4);
+            cursor: pointer; 
+        }
+
+        canvas {
+            display: block;
+            background-color: #1a202c; 
+        }
+        
+        .stats {
+            width: 400px; /* Aligns with canvas width */
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 10px;
+            font-size: 1.5rem;
+            font-weight: 700;
+            text-transform: uppercase;
+        }
+        #score { color: #8bc34a; }
+        #highScore { color: #ffeb3b; }
+
+        .instructions {
+            margin-top: 15px;
+            color: #94a3b8;
+            font-size: 0.9rem;
+            text-align: center;
+            line-height: 1.4;
+        }
+        .instructions span { display: block; margin-top: 5px; color: #ecfdf5; font-weight: bold;}
+
+
+        .game-over-overlay {
+            display: none;
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.95);
+            color: white;
+            text-align: center;
+            box-sizing: border-box;
+            padding-top: 180px; 
+            animation: fadeIn 0.5s;
+        }
+
+        .game-over-title {
+            font-size: 3rem;
+            color: #e91e63;
+            text-shadow: 0 0 10px #e91e63;
+            margin-bottom: 10px;
+        }
+
+        .creator-info {
+            font-size: 0.9rem;
+            margin-top: 20px;
+            color: #757575;
+        }
+
+        .restart-btn {
+            margin-top: 20px;
+            padding: 10px 20px;
+            font-family: 'Pixelify Sans', sans-serif;
+            background-color: #4CAF50;
+            border: none;
+            color: white;
+            cursor: pointer;
+            font-size: 1rem;
+            box-shadow: 0 4px #388e3c;
+            border-radius: 4px;
+        }
+
+    </style>
+</head>
+<body>
+
+    <div class="game-wrapper">
+        <div class="stats">
+            <div>Score: <span id="score">0</span></div>
+            <div>High: <span id="highScore">0</span></div>
+        </div>
+
+        <div class="game-container">
+            <canvas id="gameCanvas" width="400" height="500"></canvas>
+            
+            <div class="game-over-overlay" id="gameOverScreen">
+                <div class="game-over-title">GAME OVER</div>
+                <p>Final Score: <span id="finalScore">0</span></p>
+                <button class="restart-btn" onclick="location.reload()">Restart Game</button>
+                <div class="creator-info">Creator & Developer:<br><strong>Lord Meow</strong></div>
+            </div>
+        </div>
+
+        <div class="instructions">
+            PC: Use Arrow Keys or WASD to Move.
+            <span>Mobile: Tap game area to change direction.</span>
+        </div>
+    </div>
+
+
+    <script>
+        const canvas = document.getElementById("gameCanvas");
+        const ctx = canvas.getContext("2d");
+        const scoreElement = document.getElementById("score");
+        const highElement = document.getElementById("highScore");
+        const finalScoreElement = document.getElementById("finalScore");
+        const gameOverScreen = document.getElementById("gameOverScreen");
+
+        const gridSize = 20;
+        const tileCountWidth = canvas.width / gridSize;
+        const tileCountHeight = canvas.height / gridSize;
+
+        let score = 0;
+        let highScore = localStorage.getItem("snakeHighScore") || 0;
+        highElement.innerText = highScore;
+
+        // Initialize Snake with a starting length and position
+        let snake = [{ x: Math.floor(tileCountWidth/2), y: Math.floor(tileCountHeight/2) }]; 
+        let food = { x: 15, y: 15 };
+        let dx = 1; // Start moving right immediately
+        let dy = 0;
+        let nextDx = 1;
+        let nextDy = 0;
+        let gameInterval;
+
+        function main() {
+            if (didGameEnd()) {
+                handleGameOver();
+                return;
+            }
+            gameInterval = setTimeout(() => {
+                requestAnimationFrame(main);
+                clearCanvas();
+                drawFood();
+                advanceSnake();
+                drawSnake();
+            }, 100); 
+        }
+
+        function handleGameOver() {
+            clearInterval(gameInterval);
+            if (score > highScore) {
+                highScore = score;
+                localStorage.setItem("snakeHighScore", highScore);
+                highElement.innerText = highScore;
+            }
+            finalScoreElement.innerText = score;
+            gameOverScreen.style.display = 'block';
+        }
+
+        // --- Input Handling (Keyboard & Touch) ---
+
+        document.addEventListener("keydown", (e) => {
+            const key = e.key.toLowerCase();
+            if (key === "arrowup" || key === "w") setDirection('UP');
+            if (key === "arrowdown" || key === "s") setDirection('DOWN');
+            if (key === "arrowleft" || key === "a") setDirection('LEFT');
+            if (key === "arrowright" || key === "d") setDirection('RIGHT');
+        });
+
+        canvas.addEventListener('click', function(event) {
+            const rect = canvas.getBoundingClientRect();
+            const x = event.clientX - rect.left;
+            const y = event.clientY - rect.top;
+            const width = canvas.width;
+            const height = canvas.height;
+
+            if (Math.abs(x - width / 2) > Math.abs(y - height / 2)) {
+                if (x < width / 2) setDirection('LEFT');
+                else setDirection('RIGHT');
+            } else {
+                if (y < height / 2) setDirection('UP');
+                else setDirection('DOWN');
+            }
+        });
+
+        function setDirection(dir) {
+            if (dir === "UP" && dy === 0) { nextDx = 0; nextDy = -1; }
+            if (dir === "DOWN" && dy === 0) { nextDx = 0; nextDy = 1; }
+            if (dir === "LEFT" && dx === 0) { nextDx = -1; nextDy = 0; }
+            if (dir === "RIGHT" && dx === 0) { nextDx = 1; nextDy = 0; }
+        }
+        
+        // --- Game Logic and Drawing Functions ---
+
+        function advanceSnake() {
+            dx = nextDx;
+            dy = nextDy;
+            const headX = snake[0].x + dx; // Correctly reference current head
+            const headY = snake[0].y + dy;
+            const head = { x: headX, y: headY };
+            
+            if (head.x === food.x && head.y === food.y) {
+                score += 10;
+                scoreElement.innerText = score;
+                createFood();
+            } else {
+                snake.pop();
+            }
+            snake.unshift(head);
+        }
+
+        function didGameEnd() {
+            if (dx === 0 && dy === 0) return false;
+            const head = snake[0]; // Check the first element after movement
+            const hitWall = head.x < 0 || head.x >= tileCountWidth || head.y < 0 || head.y >= tileCountHeight;
+            const hitSelf = snake.slice(1).some(part => part.x === head.x && part.y === head.y);
+            return hitWall || hitSelf;
+        }
+
+        function createFood() {
+            food.x = Math.floor(Math.random() * tileCountWidth);
+            food.y = Math.floor(Math.random() * tileCountHeight);
+            if (snake.some(part => part.x === food.x && part.y === food.y)) createFood();
+        }
+
+        function clearCanvas() {
+            ctx.fillStyle = "#1a202c";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.strokeStyle = "#388e3c33";
+            for(let i=0; i<=canvas.width; i+=gridSize) {
+                ctx.beginPath(); ctx.moveTo(i,0); ctx.lineTo(i,canvas.height); ctx.stroke();
+            }
+            for(let i=0; i<=canvas.height; i+=gridSize) {
+                ctx.beginPath(); ctx.moveTo(0,i); ctx.lineTo(canvas.width,i); ctx.stroke();
+            }
+        }
+
+        function drawSnake() {
+            snake.forEach((part, index) => {
+                ctx.fillStyle = index === 0 ? "#4CAF50" : "#8bc34a";
+                ctx.strokeStyle = "#1a202c"; 
+                ctx.lineWidth = 1;
+                ctx.fillRect(part.x * gridSize, part.y * gridSize, gridSize, gridSize);
+                ctx.strokeRect(part.x * gridSize, part.y * gridSize, gridSize, gridSize);
+
+                if (index === 0 && (dx!==0 || dy!==0)) {
+                    ctx.fillStyle = "white";
+                    if(dx===1) { ctx.fillRect(part.x * gridSize + 13, part.y * gridSize + 4, 3, 3); ctx.fillRect(part.x * gridSize + 13, part.y * gridSize + 13, 3, 3); }
+                    if(dx===-1) { ctx.fillRect(part.x * gridSize + 4, part.y * gridSize + 4, 3, 3); ctx.fillRect(part.x * gridSize + 4, part.y * gridSize + 13, 3, 3); }
+                    if(dy===1) { ctx.fillRect(part.x * gridSize + 4, part.y * gridSize + 13, 3, 3); ctx.fillRect(part.x * gridSize + 13, part.y * gridSize + 13, 3, 3); }
+                    if(dy===-1) { ctx.fillRect(part.x * gridSize + 4, part.y * gridSize + 4, 3, 3); ctx.fillRect(part.x * gridSize + 13, part.y * gridSize + 4, 3, 3); }
+                }
+            });
+        }
+
+        function drawFood() {
+            ctx.fillStyle = "#e91e63"; 
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = "#e91e63";
+            ctx.beginPath();
+            ctx.arc(food.x * gridSize + gridSize/2, food.y * gridSize + gridSize/2, gridSize/2.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+        }
+
+        createFood();
+        requestAnimationFrame(main);
+
+    </script>
+</body>
+</html>
